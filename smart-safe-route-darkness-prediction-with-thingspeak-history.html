@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07111f">
+<title>Smart Safe Route — GPS Safety Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#07111f;--panel:#101f32;--line:#1d3c56;--cyan:#00d9ff;--muted:#9db1c9;--green:#42e6a4;--amber:#ffce58;--red:#ff6479}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f1f5ff;font-family:Arial,sans-serif}header{padding:18px 6%;background:#081526;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.logo{font-size:22px;font-weight:800}.logo span{color:var(--cyan)}nav{display:flex;gap:18px;flex-wrap:wrap}nav a{color:#c6d7e9;text-decoration:none;font-size:14px}.hero{padding:50px 7%;background:linear-gradient(90deg,#03101eee,#03101e88),url('https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=1600') center/cover}.eyebrow{color:var(--cyan);letter-spacing:2px;font-size:11px;font-weight:bold}.hero h1{font-size:clamp(36px,6vw,62px);margin:14px 0}.hero p{color:#c1d0e2;max-width:650px;line-height:1.7}main{max-width:1200px;margin:auto;padding:28px 18px 70px}.panel{background:var(--panel);border:1px solid var(--line);padding:22px;border-radius:14px;margin:18px 0;box-shadow:0 8px 30px #0003}.panel h2{margin:0 0 10px}.muted{color:var(--muted);line-height:1.6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.field label{display:block;color:#c4d6e8;font-size:13px;margin:0 0 7px}.field input{width:100%;padding:13px;border-radius:8px;border:1px solid #34516c;background:#081526;color:white;font-size:15px}.btn{border:0;border-radius:8px;padding:12px 16px;margin:8px 7px 0 0;background:var(--cyan);color:#04111d;font-weight:bold;cursor:pointer}.btn.secondary{background:#263c53;color:white}.btn:disabled{opacity:.5;cursor:not-allowed}#map{height:430px;border-radius:10px;margin-top:16px;background:#091727}.status{padding:12px;border-radius:8px;background:#081526;margin-top:12px;color:#d5e5f5}.status.good{border-left:4px solid var(--green)}.status.warn{border-left:4px solid var(--amber)}.status.bad{border-left:4px solid var(--red)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}.metric{background:#081526;padding:15px;border-radius:9px;border:1px solid #1d3c56}.metric small{color:var(--muted)}.metric strong{display:block;font-size:24px;color:var(--cyan);margin-top:7px}a{color:var(--cyan)}footer{text-align:center;padding:24px;color:var(--muted);background:#050d18;font-size:12px}#routeInfo{line-height:1.7}.note{font-size:12px;color:#9db1c9;margin-top:12px}@media(max-width:600px){header{justify-content:center}nav{justify-content:center}.hero{padding:38px 6%}#map{height:350px}}
+</style>
+</head>
+<body>
+<header><div class="logo">SMART <span>SAFE ROUTE</span></div><nav><a href="#gps">GPS &amp; Map</a><a href="#sensor">ThingSpeak</a><a href="#about">About</a></nav></header>
+<section class="hero"><div class="eyebrow">GPS-ENABLED NIGHT SAFETY PROTOTYPE</div><h1>Move through the night.<br><span style="color:var(--cyan)">With confidence.</span></h1><p>Use your device GPS to find your current position, choose a destination anywhere in India, and view a route on the map. Nearby darkness status is shown only when matching sensor data is available.</p></section>
+<main>
+<section class="panel" id="gps">
+<div class="eyebrow">LIVE LOCATION / ROUTE PLANNER</div><h2>Find your location and destination</h2>
+<p class="muted">Allow location access in your browser. Your browser/device GPS or location service supplies your current coordinates.</p>
+<div class="grid">
+<div class="field"><label for="from">Your current location (GPS)</label><input id="from" placeholder="Click Use my GPS" readonly></div>
+<div class="field"><label for="destination">Destination (India or elsewhere)</label><input id="destination" placeholder="e.g. Tirupati Railway Station"></div>
+</div>
+<button class="btn" id="gpsBtn">◎ Use my GPS location</button><button class="btn secondary" id="searchBtn">Find destination &amp; route</button><button class="btn secondary" id="clearBtn">Clear route</button>
+<div id="gpsStatus" class="status warn">GPS not started. Press “Use my GPS location” and allow permission.</div>
+<div id="map"></div>
+<div id="routeInfo" class="status" style="margin-top:14px">Route details will appear here after GPS and destination search.</div>
+<div class="panel" style="margin:14px 0 0;padding:16px;background:#0a192a"><div class="eyebrow">DAYLIGHT / DARKNESS FORECAST</div><h3 style="margin:7px 0">Estimated natural-light conditions</h3><div id="darkPrediction" class="status warn">Get your GPS location and find a destination to estimate darkness at arrival.</div><p class="note">This forecast is calculated from the sun's position for your GPS coordinates and estimated arrival time. It predicts natural daylight, NOT streetlights, crime, or whether a route is safe. Actual lighting must be confirmed by nearby, location-tagged LDR sensors or trusted reports.</p></div>
+<div class="note">GPS works on HTTPS websites or localhost. If you open this HTML directly as a file and GPS is blocked, host it on an HTTPS site or test using localhost. Destination search and route calculation require an internet connection.</div>
+</section>
+<section class="panel" id="sensor">
+<div class="eyebrow">IOT / THINGSPEAK TELEMETRY</div><h2>Existing ESP32 darkness sensor</h2>
+<p class="muted">This reads your existing channel without changing the original sensor fields. The current sensor does not transmit GPS coordinates, so its reading cannot automatically be assigned to every point on the map.</p>
+<div class="grid">
+<div class="field"><label>ThingSpeak Channel ID</label><input id="channel" value="3628834"></div>
+<div class="field"><label>Read API Key</label><input id="readKey" value="5JWZU8IVNYROI22Y"></div>
+</div>
+<button class="btn" id="readBtn">Refresh ThingSpeak data</button>
+<div id="sensorStatus" class="status warn">Waiting for ThingSpeak data.</div>
+<div class="metrics">
+<div class="metric"><small>Field 1 · LDR reading</small><strong id="f1">--</strong></div>
+<div class="metric"><small>Field 2 · Darkness (1 dark)</small><strong id="f2">--</strong></div>
+<div class="metric"><small>Field 3 · Red LED</small><strong id="f3">--</strong></div>
+<div class="metric"><small>Field 4 · Green LED</small><strong id="f4">--</strong></div>
+</div>
+<p class="note">Fields 1–4 are preserved exactly as your existing ESP32 channel mapping. This page only reads the channel; it does not write to ThingSpeak or control your LEDs. For reliable route-based matching, register each sensor with its latitude, longitude and coverage radius.</p>
+
+<div class="grid" style="margin-top:14px">
+  <div class="metric"><small>Location 1 · Chandragiri Girls High School</small><strong id="loc1Count">Not identified</strong></div>
+  <div class="metric"><small>Location 2 · Mohan Babu University</small><strong id="loc2Count">Not identified</strong></div>
+</div>
+<div style="margin-top:20px">
+  <h3 style="margin:0 0 8px">Last 15 ThingSpeak records</h3>
+  <p class="note">Newest first · timestamps shown in Indian Standard Time (IST). Location names are assigned only when Field 5 contains ID 1 or 2.</p>
+  <div style="overflow-x:auto">
+    <table style="width:100%;min-width:900px;border-collapse:collapse;font-size:13px">
+      <thead><tr style="color:var(--cyan);text-align:left">
+        <th style="padding:10px;border-bottom:1px solid var(--line)">#</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Date &amp; time (IST)</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Location</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 1 · LDR</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 2 · Darkness</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 3 · Red LED</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 4 · Green LED</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 5 · Location ID</th>
+        <th style="padding:10px;border-bottom:1px solid var(--line)">Field 6 · Darkness</th>
+      </tr></thead>
+      <tbody id="historyRows"><tr><td colspan="9" style="padding:12px;color:var(--muted)">Loading records…</td></tr></tbody>
+    </table>
+  </div>
+  <div id="historyStatus" class="note">Reading the latest 15 records…</div>
+</div>
+
+</section>
+<section class="panel" id="about"><div class="eyebrow">IMPORTANT LIMITATIONS</div><h2>What the GPS feature does — and does not do</h2><p class="muted">GPS identifies your device location and the map can draw a route to your destination. It does not identify unsafe people or predict crime. A darkness reading is only an environmental lighting signal. “No matching sensor data” does not mean a place is safe. In an emergency in India, call 112.</p><p class="muted">This prototype uses Esri street-map tiles, Nominatim with Photon fallback for destination search, and the public OSRM routing service. These services have usage limits and are not a guaranteed production backend.</p></section>
+</main><footer>SMART SAFE ROUTE · GPS + ESP32 / THINGSPEAK PROTOTYPE</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+"use strict";
+var map=L.map('map').setView([20.5937,78.9629],5),userMarker=null,destMarker=null,routeLayer=null,userLat=null,userLon=null;
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'}).addTo(map);
+function status(id,msg,kind){var e=document.getElementById(id);e.textContent=msg;e.className='status '+(kind||'');}
+// Offline solar-position estimate: no API key or external forecast service required.
+function solarAltitude(lat,lon,date){
+ var rad=Math.PI/180,day=Math.floor((Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-Date.UTC(date.getUTCFullYear(),0,0))/86400000);
+ var hour=date.getUTCHours()+date.getUTCMinutes()/60+date.getUTCSeconds()/3600;
+ var gamma=2*Math.PI/365*(day-1+(hour-12)/24);
+ var eq=229.18*(0.000075+0.001868*Math.cos(gamma)-0.032077*Math.sin(gamma)-0.014615*Math.cos(2*gamma)-0.040849*Math.sin(2*gamma));
+ var dec=0.006918-0.399912*Math.cos(gamma)+0.070257*Math.sin(gamma)-0.006758*Math.cos(2*gamma)+0.000907*Math.sin(2*gamma)-0.002697*Math.cos(3*gamma)+0.00148*Math.sin(3*gamma);
+ var trueSolar=(hour*60+eq+4*lon)%1440;if(trueSolar<0)trueSolar+=1440;
+ var ha=(trueSolar/4-180)*rad,latr=lat*rad;
+ var cosz=Math.sin(latr)*Math.sin(dec)+Math.cos(latr)*Math.cos(dec)*Math.cos(ha);
+ return 90-Math.acos(Math.max(-1,Math.min(1,cosz)))/rad;
+}
+function lightLabel(alt){if(alt<=-6)return {label:'Darkness likely',kind:'bad',detail:'Sun is more than 6° below the horizon.'};if(alt<=0)return {label:'Civil twilight / low natural light',kind:'warn',detail:'Sun is below the horizon; some twilight remains.'};if(alt<=6)return {label:'Low-angle sunlight / dusk or dawn',kind:'warn',detail:'Sun is just above the horizon.'};return {label:'Daylight likely',kind:'good',detail:'Sun is above the low-light threshold.'};}
+function updateDarkPrediction(dest,arrivalDate){
+ var box=document.getElementById('darkPrediction');if(userLat===null){box.textContent='Get your GPS location to calculate the daylight estimate.';box.className='status warn';return;}
+ var now=new Date(),here=lightLabel(solarAltitude(userLat,userLon,now));
+ var msg='At your current GPS location now: '+here.label+'. '+here.detail;
+ if(dest&&arrivalDate){var there=lightLabel(solarAltitude(dest.lat,dest.lon,arrivalDate));msg+=' Estimated destination arrival: '+arrivalDate.toLocaleString()+'. At destination: '+there.label+'. '+there.detail;box.className='status '+there.kind;}
+ else {box.className='status '+here.kind;}
+ msg+=' This is a sun-position estimate, not a measurement of street lighting.';box.textContent=msg;
+}
+function reverseGeocode(lat,lon,callback){
+ var xhr=new XMLHttpRequest();xhr.open('GET','https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon),true);
+ xhr.onreadystatechange=function(){if(xhr.readyState===4){if(xhr.status===200){try{var d=JSON.parse(xhr.responseText);callback(d.display_name||lat.toFixed(5)+', '+lon.toFixed(5));}catch(e){callback(lat.toFixed(5)+', '+lon.toFixed(5));}}else callback(lat.toFixed(5)+', '+lon.toFixed(5));}};xhr.send();
+}
+document.getElementById('gpsBtn').addEventListener('click',function(){
+ if(!navigator.geolocation){status('gpsStatus','Geolocation is not supported by this browser.','bad');return;}
+ status('gpsStatus','Requesting GPS permission…','warn');
+ navigator.geolocation.getCurrentPosition(function(pos){
+ userLat=pos.coords.latitude;userLon=pos.coords.longitude;
+ var ll=[userLat,userLon];if(userMarker)map.removeLayer(userMarker);
+ userMarker=L.marker(ll).addTo(map).bindPopup('Your current GPS location').openPopup();map.setView(ll,15);
+ document.getElementById('from').value=userLat.toFixed(6)+', '+userLon.toFixed(6);
+ status('gpsStatus','GPS acquired: '+userLat.toFixed(6)+', '+userLon.toFixed(6)+' (accuracy about '+Math.round(pos.coords.accuracy)+' m). Looking up address…','good');
+ reverseGeocode(userLat,userLon,function(name){document.getElementById('from').value=name;status('gpsStatus','Current location found: '+name+' · GPS accuracy about '+Math.round(pos.coords.accuracy)+' m.','good');updateDarkPrediction(null,null);});
+ },function(err){var msg=err.code===1?'Location permission denied. Allow location access in browser settings.':err.code===2?'Your location is unavailable. Check device location/GPS.':'GPS request timed out. Try again.';status('gpsStatus',msg,'bad');},{enableHighAccuracy:true,timeout:20000,maximumAge:10000});
+});
+function geocode(q,cb){
+ // Try Nominatim first, then Photon as a fallback. Accept only Indian results.
+ function isIndia(item){var a=item.address||{};return (a.country_code||'').toLowerCase()==='in'||(item.properties&&((item.properties.country||'').toLowerCase()==='india'||(item.properties.countrycode||'').toLowerCase()==='in'));}
+ function useNominatim(){
+  var x=new XMLHttpRequest();x.open('GET','https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=in&q='+encodeURIComponent(q),true);
+  x.onreadystatechange=function(){if(x.readyState===4){if(x.status===200){try{var a=JSON.parse(x.responseText);if(a.length){var d=a[0];cb(null,{lat:Number(d.lat),lon:Number(d.lon),name:d.display_name});}else usePhoton();}catch(e){usePhoton();}}else usePhoton();}};x.send();
+ }
+ function usePhoton(){
+  var x=new XMLHttpRequest();x.open('GET','https://photon.komoot.io/api/?limit=8&lang=en&q='+encodeURIComponent(q),true);
+  x.onreadystatechange=function(){if(x.readyState===4){if(x.status===200){try{var a=JSON.parse(x.responseText).features||[];var f=a.find(function(v){return isIndia(v.properties||{});});if(!f)f=a.find(function(v){var c=(v.properties&&v.properties.country)||'';return c.toLowerCase().indexOf('india')>=0;});if(f){var p=f.properties||{},c=f.geometry.coordinates;cb(null,{lat:Number(c[1]),lon:Number(c[0]),name:[p.name,p.street,p.city||p.county,p.state,p.country].filter(Boolean).join(', ')});}else cb(new Error('Place not found in India. Try adding the area, city, district or PIN code, e.g. "Tirupati Railway Station, Andhra Pradesh".'));}catch(e){cb(new Error('Place search failed. Please try a more specific place name.'));}}else cb(new Error('Both place-search services are unavailable. Check your internet connection and try again.'));}};x.send();
+ }
+ useNominatim();
+}
+function drawRoute(dest){
+ if(routeLayer)map.removeLayer(routeLayer);
+ var url='https://router.project-osrm.org/route/v1/driving/'+userLon+','+userLat+';'+dest.lon+','+dest.lat+'?overview=full&geometries=geojson';
+ var x=new XMLHttpRequest();x.open('GET',url,true);x.onreadystatechange=function(){if(x.readyState===4){if(x.status===200){try{var data=JSON.parse(x.responseText);if(data.code!=='Ok'||!data.routes.length)throw new Error();var r=data.routes[0];routeLayer=L.geoJSON(r.geometry,{style:{color:'#00d9ff',weight:6,opacity:.9}}).addTo(map);var bounds=L.latLngBounds([[userLat,userLon],[dest.lat,dest.lon]]);map.fitBounds(bounds.pad(.18));var km=(r.distance/1000).toFixed(1),mins=Math.round(r.duration/60),arrival=new Date(Date.now()+r.duration*1000);document.getElementById('routeInfo').textContent='Route found to '+dest.name+'. Approximate driving distance: '+km+' km; estimated driving time: '+mins+' minutes. This is a suggested road route, not a personal safety guarantee.';updateDarkPrediction(dest,arrival); }catch(e){status('gpsStatus','Route service could not calculate this route. You can still open directions in Google Maps.','warn');document.getElementById('routeInfo').innerHTML='Try <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin='+userLat+','+userLon+'&destination='+dest.lat+','+dest.lon+'">Google Maps directions</a>.';}}else status('gpsStatus','Routing service unavailable. Try again later.','warn');}};x.send();
+}
+document.getElementById('searchBtn').addEventListener('click',function(){
+ var q=document.getElementById('destination').value.trim();if(userLat===null){status('gpsStatus','First press “Use my GPS location” and allow permission.','warn');return;}if(!q){status('gpsStatus','Enter a destination first.','warn');return;}
+ status('gpsStatus','Searching for destination…','warn');geocode(q,function(err,d){if(err){status('gpsStatus',err.message,'bad');return;}if(destMarker)map.removeLayer(destMarker);destMarker=L.marker([d.lat,d.lon]).addTo(map).bindPopup('Destination').openPopup();drawRoute(d);status('gpsStatus','Destination found: '+d.name,'good');});
+});
+document.getElementById('clearBtn').addEventListener('click',function(){if(routeLayer)map.removeLayer(routeLayer);if(destMarker)map.removeLayer(destMarker);routeLayer=null;destMarker=null;document.getElementById('destination').value='';document.getElementById('routeInfo').textContent='Route cleared. Your GPS marker remains on the map.';updateDarkPrediction(null,null);});
+
+function showValue(v){return (v===null||v===undefined||String(v).trim()==='')?'—':String(v);}
+function safeText(v){return String(v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function istTime(value){
+ if(!value)return 'Timestamp unavailable';
+ var d=new Date(value);if(isNaN(d.getTime()))return 'Invalid timestamp';
+ return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(d)+' IST';
+}
+function locationName(value){
+ if(value===null||value===undefined||String(value).trim()==='')return 'Location ID not available';
+ var id=String(value).trim();
+ if(id==='1')return 'Chandragiri Girls High School';
+ if(id==='2')return 'Mohan Babu University';
+ return 'Unknown location (ID '+id+')';
+}
+function darkValue(value){
+ if(value===null||value===undefined||String(value).trim()==='')return 'No data';
+ var n=Number(value);return n===1?'DARK':n===0?'LIGHT':String(value);
+}
+function readThingSpeak(){
+ var id=document.getElementById('channel').value.trim(),key=document.getElementById('readKey').value.trim();
+ if(!id){status('sensorStatus','Enter your ThingSpeak channel ID.','bad');return;}
+ var url='https://api.thingspeak.com/channels/'+encodeURIComponent(id)+'/feeds.json?results=15'+(key?'&api_key='+encodeURIComponent(key):'');
+ var x=new XMLHttpRequest();x.open('GET',url,true);x.onreadystatechange=function(){
+  if(x.readyState!==4)return;
+  if(x.status===200){
+   try{
+    var data=JSON.parse(x.responseText),feeds=Array.isArray(data.feeds)?data.feeds:[];
+    if(!feeds.length){
+      ['f1','f2','f3','f4'].forEach(function(k){document.getElementById(k).textContent='No data';});
+      document.getElementById('historyRows').innerHTML='<tr><td colspan="9" style="padding:12px;color:var(--muted)">ThingSpeak returned no records. Check the channel, read key and whether any feeds have been uploaded.</td></tr>';
+      status('sensorStatus','Connected to ThingSpeak, but no records were returned.','warn');
+      document.getElementById('historyStatus').textContent='No feed records returned by ThingSpeak.';
+      document.getElementById('loc1Count').textContent='No matching ID in latest 15';
+      document.getElementById('loc2Count').textContent='No matching ID in latest 15';
+      return;
+    }
+    feeds.sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at);});
+    var latest=feeds[0];
+    ['field1','field2','field3','field4'].forEach(function(k,i){
+      var v=latest[k],el=document.getElementById('f'+(i+1));
+      el.textContent=(v===null||v===undefined||String(v).trim()==='')?'No data':String(v);
+    });
+    var dark=Number(latest.field2);
+    status('sensorStatus','Latest record: '+istTime(latest.created_at)+'. '+(latest.field2===null||latest.field2===undefined||latest.field2===''?'Darkness status unavailable.':dark===1?'Darkness detected at the registered sensor.':dark===0?'Light detected at the registered sensor.':'Unrecognised darkness value: '+latest.field2),dark===1?'bad':dark===0?'good':'warn');
+
+    var has1=feeds.some(function(f){return String(f.field5||'').trim()==='1';});
+    var has2=feeds.some(function(f){return String(f.field5||'').trim()==='2';});
+    document.getElementById('loc1Count').textContent=has1?'Found in recent records':'No ID 1 received';
+    document.getElementById('loc2Count').textContent=has2?'Found in recent records':'No ID 2 received';
+
+    document.getElementById('historyRows').innerHTML=feeds.map(function(f,i){
+      var dark2=darkValue(f.field2),dark6=darkValue(f.field6);
+      var pill=function(v){var cls=v==='DARK'?'#6b2638':v==='LIGHT'?'#15513e':'#514522';return '<span style="display:inline-block;padding:3px 8px;border-radius:20px;background:'+cls+';color:#fff">'+safeText(v)+'</span>';};
+      return '<tr>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+(i+1)+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(istTime(f.created_at))+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(locationName(f.field5))+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(showValue(f.field1))+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+pill(dark2)+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(f.field3==null||f.field3===''?'—':Number(f.field3)===1?'ON':Number(f.field3)===0?'OFF':f.field3)+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(f.field4==null||f.field4===''?'—':Number(f.field4)===1?'ON':Number(f.field4)===0?'OFF':f.field4)+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+safeText(showValue(f.field5))+'</td>'+
+       '<td style="padding:10px;border-bottom:1px solid var(--line)">'+pill(dark6)+'</td>'+
+      '</tr>';
+    }).join('');
+    document.getElementById('historyStatus').textContent='Successfully loaded '+feeds.length+' record(s). Newest record: '+istTime(latest.created_at)+'. Refreshes every 20 seconds.';
+   }catch(e){status('sensorStatus','Could not parse ThingSpeak response: '+e.message,'bad');}
+  }else{
+   status('sensorStatus','ThingSpeak request failed (HTTP '+x.status+'). Check channel privacy, channel ID and Read API key.','bad');
+   document.getElementById('historyStatus').textContent='Could not load records. Check your internet connection and ThingSpeak read access.';
+  }
+ };x.send();
+}
+document.getElementById('readBtn').addEventListener('click',readThingSpeak);readThingSpeak();setInterval(readThingSpeak,20000);
+})();
+</script>
+</body></html>
